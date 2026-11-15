@@ -575,6 +575,27 @@ export default function ProfileFormScreen({ mode = "setup", navigation }) {
       </TouchableOpacity>
 
       {mode === "edit" && (
+        <View style={styles.legalCard}>
+          <Text style={styles.legalCardTitle}>약관 및 정책</Text>
+          {[
+            { key: "terms", label: "서비스 이용약관" },
+            { key: "privacy", label: "개인정보처리방침" },
+            { key: "location", label: "위치기반서비스 이용약관" },
+          ].map((d) => (
+            <TouchableOpacity
+              key={d.key}
+              style={styles.legalRow}
+              onPress={() => navigation?.navigate("LegalDoc", { doc: d.key })}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.legalRowText}>{d.label}</Text>
+              <Ionicons name="chevron-forward" size={16} color={COLORS.textLight} />
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
+
+      {mode === "edit" && (
         <TouchableOpacity style={styles.logoutButton} onPress={logout}>
           <Text style={styles.logoutButtonText}>로그아웃</Text>
         </TouchableOpacity>
@@ -714,6 +735,25 @@ const styles = StyleSheet.create({
   },
   saveButtonText: { color: "#fff", fontSize: 16, fontWeight: "700" },
   logoutButton: { alignItems: "center", marginTop: 20 },
+  legalCard: {
+    marginTop: 28,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 4,
+  },
+  legalCardTitle: { fontFamily: FONTS.bold, fontSize: 13, color: COLORS.textLight, marginBottom: 4 },
+  legalRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 13,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+  },
+  legalRowText: { fontFamily: FONTS.regular, fontSize: 14, color: COLORS.text },
   logoutButtonText: { color: COLORS.textLight },
   deleteAccountButton: { alignItems: "center", marginTop: 14 },
   deleteAccountButtonText: { color: COLORS.danger, fontSize: 13 },

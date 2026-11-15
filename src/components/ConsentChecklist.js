@@ -1,8 +1,9 @@
 import React from "react";
-import { Alert, Linking, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { useNavigation } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { FONTS } from "../theme";
-import { LEGAL_LINKS, MIN_AGE } from "../legal/legalConfig";
+import { MIN_AGE } from "../legal/legalConfig";
 
 // 가입 화면의 약관 동의 체크 목록 (그라데이션 배경 위에 올라가는 흰 글씨 버전)
 // value: { age, terms, privacy, location } 각각 true/false
@@ -16,16 +17,11 @@ const ITEMS = [
 export const EMPTY_CONSENT = { age: false, terms: false, privacy: false, location: false };
 export const allRequiredChecked = (v) => ITEMS.every((i) => v[i.key]);
 
-const openLink = (linkKey) => {
-  const url = LEGAL_LINKS[linkKey];
-  if (!url) {
-    Alert.alert("준비 중이에요", "약관 문서가 곧 공개될 예정이에요.");
-    return;
-  }
-  Linking.openURL(url).catch(() => Alert.alert("열 수 없어요", "잠시 후 다시 시도해주세요."));
-};
 
 export default function ConsentChecklist({ value, onChange }) {
+  const navigation = useNavigation();
+  // '보기'를 누르면 앱 안의 약관 화면으로 이동 (해당 문서 탭이 열린 상태로)
+  const openLink = (docKey) => navigation.navigate("LegalDoc", { doc: docKey });
   const allChecked = allRequiredChecked(value);
   const toggleAll = () => {
     const next = !allChecked;

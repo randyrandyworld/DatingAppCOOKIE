@@ -5,12 +5,12 @@
 export const MIN_AGE = 19;
 
 // 약관 내용을 바꿀 때마다 올려주세요. 가입자가 "어느 버전에 동의했는지" 같이 기록돼요.
-export const CONSENT_VERSION = "2026-11-01";
+export const CONSENT_VERSION = "2026-11-07"; // 약관 시행일과 맞춤
 
-// 약관 전문 주소. 노션/웹페이지 등에 문서를 공개로 올린 뒤 그 주소를 아래에 붙여넣으세요.
-// 비어 있으면 앱에서는 "준비 중" 안내가 떠요. (앱스토어 제출 때 개인정보처리방침 주소는 필수)
+// 약관 전문은 앱 안 화면(LegalDocScreen, 내용은 src/legal/documents.js)으로 보여주고,
+// 아래 웹 주소는 앱스토어 제출용·외부 공유용으로 써요. (GitHub Pages에 docs 폴더 올린 뒤 주소)
 export const LEGAL_LINKS = {
-  terms: "", // 서비스 이용약관
-  privacy: "", // 개인정보 수집·이용 / 처리방침
-  location: "", // 위치기반서비스 이용약관
+  terms: "https://randyrandyworld.github.io/DatingAppCOOKIE/terms.html", // 서비스 이용약관
+  privacy: "https://randyrandyworld.github.io/DatingAppCOOKIE/privacy.html", // 개인정보처리방침
+  location: "https://randyrandyworld.github.io/DatingAppCOOKIE/location.html", // 위치기반서비스 이용약관
 };

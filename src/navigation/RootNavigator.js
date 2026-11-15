@@ -11,6 +11,7 @@ import ProfileFormScreen from "../screens/ProfileFormScreen";
 import ChatScreen from "../screens/ChatScreen";
 import UserProfileScreen from "../screens/UserProfileScreen";
 import NotificationsScreen from "../screens/NotificationsScreen";
+import LegalDocScreen from "../screens/LegalDocScreen";
 import MainTabs from "./MainTabs";
 import { navigationRef } from "./navigationRef";
 import { COLORS } from "../theme";
@@ -50,11 +51,15 @@ export default function RootNavigator() {
             <Stack.Screen name="Login" component={LoginScreen} />
             <Stack.Screen name="Signup" component={SignupScreen} />
             <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
+            <Stack.Screen name="LegalDoc" component={LegalDocScreen} />
           </>
         ) : !hasProfile ? (
-          <Stack.Screen name="ProfileSetup">
-            {(props) => <ProfileFormScreen {...props} mode="setup" />}
-          </Stack.Screen>
+          <>
+            <Stack.Screen name="ProfileSetup">
+              {(props) => <ProfileFormScreen {...props} mode="setup" />}
+            </Stack.Screen>
+            <Stack.Screen name="LegalDoc" component={LegalDocScreen} />
+          </>
         ) : (
           <>
             <Stack.Screen name="Main" component={MainTabs} />
@@ -73,6 +78,7 @@ export default function RootNavigator() {
               component={NotificationsScreen}
               options={{ headerShown: true, headerTitle: "알림" }}
             />
+            <Stack.Screen name="LegalDoc" component={LegalDocScreen} />
           </>
         )}
       </Stack.Navigator>

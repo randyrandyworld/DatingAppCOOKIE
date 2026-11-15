@@ -13,7 +13,6 @@ import {
   View,
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
-import * as Location from "expo-location";
 import { File, UploadTask, UploadType } from "expo-file-system";
 import { Ionicons } from "@expo/vector-icons";
 import { doc, serverTimestamp, setDoc } from "firebase/firestore";
@@ -23,7 +22,7 @@ import { SIGNUP_BONUS_COOKIES } from "../utils/cookies";
 import cloudinaryConfig from "../cloudinaryConfig";
 import { calcKoreanAge } from "../utils/matching";
 import { COLORS, FONTS } from "../theme";
-import { blurLocation } from "../utils/privacyLocation";
+import { getBlurredLocation, LOCATION_ERROR_TEXT } from "../utils/locationRefresh";
 import { MIN_AGE, CONSENT_VERSION } from "../legal/legalConfig";
 import { loadPendingConsent, clearPendingConsent } from "../utils/consent";
 import CookieBalance from "../components/CookieBalance";
@@ -113,6 +112,7 @@ export default function ProfileFormScreen({ mode = "setup", navigation }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [okMsg, setOkMsg] = useState("");
+  const [locationNotice, setLocationNotice] = useState("");
 
   // 추천코드가 없는 기존 유저(이 기능 생기기 전에 가입한 사람)는 프로필 화면 들어오면 하나 만들어줌
   useEffect(() => {
@@ -259,19 +259,11 @@ export default function ProfileFormScreen({ mode = "setup", navigation }) {
     return data.secure_url;
   };
 
+  // 위치는 공통 함수로 받아옴 (권한 팝업 → 최근 위치 재사용 → 저정밀 측정, 실패 이유 안내)
   const getMyLocation = async () => {
-    try {
-      const perm = await Location.requestForegroundPermissionsAsync();
-      if (perm.status !== "granted") return null;
-      const pos = await Promise.race([
-        Location.getCurrentPositionAsync({}),
-        new Promise((resolve) => setTimeout(() => resolve(null), 6000)),
-      ]);
-      if (!pos) return null;
-      return blurLocation(pos.coords.latitude, pos.coords.longitude);
-    } catch (e) {
-      return null;
-    }
+    const { location, reason } = await getBlurredLocation({ ask: true });
+    setLocationNotice(location ? "" : LOCATION_ERROR_TEXT[reason] || "");
+    return location;
   };
 
   const onSave = async () => {
@@ -570,6 +562,7 @@ export default function ProfileFormScreen({ mode = "setup", navigation }) {
 
       {!!error && <Text style={styles.error}>{error}</Text>}
       {!!okMsg && <Text style={styles.ok}>{okMsg}</Text>}
+      {!!locationNotice && <Text style={styles.hint}>{locationNotice}</Text>}
 
       <TouchableOpacity style={styles.saveButton} onPress={onSave} disabled={saving}>
         {saving ? (

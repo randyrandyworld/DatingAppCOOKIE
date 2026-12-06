@@ -16,9 +16,11 @@ import { getLikesYouList } from "../utils/likesYou";
 import { spendOn, getCookieBalance, COOKIE_PRICES } from "../utils/cookies";
 import { recordSwipeAndCheckMatch } from "../utils/matching";
 import { COLORS, FONTS } from "../theme";
+import { useScreenGuard } from "../utils/screenGuard";
 
 export default function LikesYouScreen({ navigation }) {
   const { user, profile } = useAuth();
+  useScreenGuard("likesYou"); // 캡처 방지 (나를 좋아한 회원 사진이 보이는 화면)
   const [loading, setLoading] = useState(true);
   const [people, setPeople] = useState([]);
   const [unlocked, setUnlocked] = useState({});

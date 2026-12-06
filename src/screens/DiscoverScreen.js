@@ -37,6 +37,8 @@ import CookieLogo from "../components/CookieLogo";
 import CookieBalance from "../components/CookieBalance";
 import FadeOverlay from "../components/FadeOverlay";
 import CookieMark from "../components/CookieMark";
+import ScreenGuardNotice from "../components/ScreenGuardNotice";
+import { useScreenGuard } from "../utils/screenGuard";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { COLORS, FONTS } from "../theme";
@@ -46,6 +48,7 @@ const SWIPE_THRESHOLD = width * 0.28;
 
 export default function DiscoverScreen({ navigation }) {
   const { user, profile } = useAuth();
+  useScreenGuard("discover"); // 캡처 방지 (스와이프 카드에 다른 회원 사진이 보이는 화면)
   const [loading, setLoading] = useState(true);
   const [rawList, setRawList] = useState([]); // 필터 전 원본
   const [maxDist, setMaxDist] = useState(50); // 거리 설정 (기본 50km)
@@ -360,6 +363,8 @@ export default function DiscoverScreen({ navigation }) {
 
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
+      {/* 처음 한 번만: "캡처가 제한돼요" 안내 (캡처 안 될 때 오류로 오해하지 않게) */}
+      <ScreenGuardNotice />
       {/* 상단 바: 왼쪽 로고, 오른쪽에 알림 아이콘 + 거리 필터 알약 */}
       <View style={styles.filterHeader}>
         <CookieLogo size={22} />

@@ -1,5 +1,5 @@
 import * as Location from "expo-location";
-import { doc, updateDoc } from "firebase/firestore";
+import { addDoc, collection, doc, serverTimestamp, updateDoc } from "firebase/firestore";
 import { db } from "../firebase";
 import { blurLocation } from "./privacyLocation";
 
@@ -52,15 +52,44 @@ export async function getBlurredLocation({ ask = false } = {}) {
   }
 }
 
+// 위치정보 수집·이용·제공사실 확인자료 (위치정보법 제16조 제2항)
+// 위치를 저장할 때마다 locationLogs 컬렉션에 한 줄씩 자동으로 남긴다.
+// - 회원 앱은 "추가"만 가능, 읽기는 관리자만 (firestore.rules)
+// - 보관 1년 (위치기반서비스 이용약관 제11조) — 1년 지난 기록 자동 삭제는 서버 작업 때 추가
+export const LOCATION_LOG_SOURCE = "단말기 위치서비스(iOS)";
+export const LOCATION_LOG_SERVICE = "회원 간 거리 표시·거리 기반 추천";
+export const LOCATION_LOG_RECIPIENT = "회사(자체 이용, 제3자 제공 없음)";
+
+export async function logLocationUse(uid, trigger) {
+  if (!uid) return;
+  try {
+    await addDoc(collection(db, "locationLogs"), {
+      uid,
+      source: LOCATION_LOG_SOURCE,
+      service: LOCATION_LOG_SERVICE,
+      recipient: LOCATION_LOG_RECIPIENT,
+      trigger, // "profile_save" | "app_open"
+      at: serverTimestamp(),
+    });
+  } catch (e) {
+    // 기록 실패가 앱 사용을 막지는 않음
+  }
+}
+
+// 위치기반서비스 동의 여부 (위치는 [선택] 동의라, 동의한 회원한테서만 수집)
+export const hasLocationConsent = (profile) => profile?.consents?.location === true;
+
 // 로그인할 때마다(또는 필요할 때) 위치를 조용히 최신화한다.
 // - 이미 위치 권한을 허용한 사용자에게만 동작 (권한 팝업을 다시 띄우지 않음)
 // - 권한이 없거나 위치를 못 받아오면 기존 위치값을 그대로 둠
-export async function refreshLocationIfPermitted(uid) {
-  if (!uid) return false;
+// - 위치기반서비스에 동의하지 않은 회원은 아예 시도하지 않음
+export async function refreshLocationIfPermitted(uid, profile) {
+  if (!uid || !hasLocationConsent(profile)) return false;
   const { location } = await getBlurredLocation({ ask: false });
   if (!location) return false;
   try {
     await updateDoc(doc(db, "users", uid), { location });
+    await logLocationUse(uid, "app_open");
     return true;
   } catch (e) {
     return false;

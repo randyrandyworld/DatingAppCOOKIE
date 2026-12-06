@@ -75,7 +75,7 @@ export function AuthProvider({ children }) {
     if (refreshedLocationUidRef.current === user.uid) return;
     refreshedLocationUidRef.current = user.uid;
 
-    refreshLocationIfPermitted(user.uid);
+    refreshLocationIfPermitted(user.uid, profile);
   }, [user, profile]);
 
   const signup = (email, password) =>

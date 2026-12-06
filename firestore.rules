@@ -198,5 +198,16 @@ service cloud.firestore {
         && request.resource.data.reason.size() <= 100;
       allow read: if isAdmin();
     }
+
+    // ───────── 위치정보 이용·제공사실 확인자료 (위치정보법 제16조 제2항) ─────────
+    // 회원 앱은 본인 기록 "추가"만 가능. 수정·삭제 불가, 읽기는 관리자만.
+    match /locationLogs/{logId} {
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'source', 'service', 'recipient', 'trigger', 'at'])
+        && request.resource.data.trigger in ['profile_save', 'app_open']
+        && request.resource.data.at == request.time;
+      allow read: if isAdmin();
+    }
   }
 }

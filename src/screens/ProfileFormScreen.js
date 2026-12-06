@@ -15,14 +15,20 @@ import {
 import * as ImagePicker from "expo-image-picker";
 import { File, UploadTask, UploadType } from "expo-file-system";
 import { Ionicons } from "@expo/vector-icons";
-import { doc, serverTimestamp, setDoc } from "firebase/firestore";
+import { deleteField, doc, serverTimestamp, setDoc } from "firebase/firestore";
 import { db } from "../firebase";
 import { useAuth } from "../context/AuthContext";
 import { SIGNUP_BONUS_COOKIES } from "../utils/cookies";
 import cloudinaryConfig from "../cloudinaryConfig";
 import { calcKoreanAge } from "../utils/matching";
 import { COLORS, FONTS } from "../theme";
-import { getBlurredLocation, LOCATION_ERROR_TEXT } from "../utils/locationRefresh";
+import {
+  getBlurredLocation,
+  hasLocationConsent,
+  LOCATION_ERROR_TEXT,
+  logLocationUse,
+} from "../utils/locationRefresh";
+import { BUSINESS_INFO } from "../legal/businessInfo";
 import { MIN_AGE, CONSENT_VERSION } from "../legal/legalConfig";
 import { loadPendingConsent, clearPendingConsent } from "../utils/consent";
 import CookieBalance from "../components/CookieBalance";
@@ -113,6 +119,11 @@ export default function ProfileFormScreen({ mode = "setup", navigation }) {
   const [error, setError] = useState("");
   const [okMsg, setOkMsg] = useState("");
   const [locationNotice, setLocationNotice] = useState("");
+  // 위치기반서비스 동의 ([선택]) — 수정 화면에서 켜고 끌 수 있음. 끄면 저장된 위치 즉시 삭제
+  const [locationConsent, setLocationConsent] = useState(hasLocationConsent(existing));
+  // 종교는 민감정보라 다른 정보와 구분해서 별도 동의 (개인정보 보호법 제23조, 처리방침 제5조)
+  const [religionConsent, setReligionConsent] = useState(existing?.consents?.religion?.agreed === true);
+  const religionNeedsConsent = !!religion && religion !== "비공개";
 
   // 추천코드가 없는 기존 유저(이 기능 생기기 전에 가입한 사람)는 프로필 화면 들어오면 하나 만들어줌
   useEffect(() => {
@@ -285,6 +296,10 @@ export default function ProfileFormScreen({ mode = "setup", navigation }) {
     if (!heightNum) { setError("키를 입력해주세요."); return; }
     if (!region) { setError("활동 지역을 선택해주세요."); return; }
     if (!religion) { setError("종교를 선택해주세요."); return; }
+    if (religionNeedsConsent && !religionConsent) {
+      setError("종교를 공개하려면 민감정보 처리에 동의해주세요. 원하지 않으면 '비공개'를 선택하면 돼요.");
+      return;
+    }
     if (!drinking) { setError("음주 여부를 선택해주세요."); return; }
     if (!smoking) { setError("흡연 여부를 선택해주세요."); return; }
     const chosenPhotos = photos.filter(Boolean);
@@ -292,8 +307,15 @@ export default function ProfileFormScreen({ mode = "setup", navigation }) {
 
     setSaving(true);
     try {
-      const location = await getMyLocation();
       const pendingConsent = mode === "setup" ? await loadPendingConsent(user.uid) : null;
+      // 위치는 위치기반서비스에 동의한 경우에만 수집
+      const locConsent = mode === "setup" ? pendingConsent?.location === true : locationConsent;
+      const location = locConsent ? await getMyLocation() : null;
+      if (!locConsent) setLocationNotice("");
+      const nowIso = new Date().toISOString();
+      const religionRecord = religionNeedsConsent
+        ? { agreed: true, at: existing?.consents?.religion?.agreed ? existing.consents.religion.at : nowIso }
+        : { agreed: false, at: nowIso };
 
       const uploadedUrls = await Promise.all(
         photos.map((uri, idx) => uploadIfNeeded(uri, idx))
@@ -317,7 +339,8 @@ export default function ProfileFormScreen({ mode = "setup", navigation }) {
           smoking,
           interests,
           photos: finalPhotos,
-          ...(location ? { location } : {}),
+          // 동의했으면 새 위치 저장, 동의 안 했거나 철회했으면 저장된 위치 삭제
+          ...(location ? { location } : locConsent ? {} : { location: deleteField() }),
           updatedAt: serverTimestamp(),
           // Firestore 규칙상 최초 가입 문서는 cookies가 정확히 30이어야 저장이 허용됨
           ...(mode === "setup"
@@ -325,13 +348,25 @@ export default function ProfileFormScreen({ mode = "setup", navigation }) {
                 createdAt: serverTimestamp(),
                 cookies: SIGNUP_BONUS_COOKIES,
                 // 가입 화면에서 받은 약관·연령 동의 기록 (없으면 현재 버전 기준으로 연령만 기록)
-                consents: pendingConsent || { age: true, version: CONSENT_VERSION, agreedAt: new Date().toISOString() },
+                consents: {
+                  ...(pendingConsent || { age: true, version: CONSENT_VERSION, agreedAt: nowIso }),
+                  location: locConsent,
+                  religion: religionRecord,
+                },
               }
-            : {}),
+            : {
+                // 수정 화면: 위치 동의·종교 동의 변경 기록 (setDoc merge라 다른 동의 기록은 그대로 유지)
+                consents: {
+                  location: locConsent,
+                  ...(locConsent !== hasLocationConsent(existing) ? { locationChangedAt: nowIso } : {}),
+                  religion: religionRecord,
+                },
+              }),
         },
         { merge: true }
       );
 
+      if (location) logLocationUse(user.uid, "profile_save");
       if (mode === "setup") clearPendingConsent(user.uid);
       if (mode === "edit") {
         setOkMsg("프로필이 저장됐어요.");
@@ -525,6 +560,26 @@ export default function ProfileFormScreen({ mode = "setup", navigation }) {
 
       <Text style={styles.label}>종교</Text>
       <ChipGroup options={RELIGIONS} value={religion} onChange={setReligion} />
+      {religionNeedsConsent && (
+        <TouchableOpacity
+          style={styles.consentBox}
+          onPress={() => setReligionConsent((v) => !v)}
+          activeOpacity={0.8}
+        >
+          <Ionicons
+            name={religionConsent ? "checkbox" : "square-outline"}
+            size={20}
+            color={religionConsent ? COLORS.primary : COLORS.textLight}
+          />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.consentTitle}>[선택] 민감정보(종교) 처리 별도 동의</Text>
+            <Text style={styles.consentText}>
+              종교는 프로필에 표시하기 위해서만 쓰고, 탈퇴하거나 '비공개'로 바꾸면 바로 삭제돼요.
+              동의하지 않으면 '비공개'를 선택하면 되고, 그 밖의 서비스 이용에는 영향이 없어요.
+            </Text>
+          </View>
+        </TouchableOpacity>
+      )}
 
       <Text style={styles.label}>음주</Text>
       <ChipGroup options={DRINKING_OPTIONS} value={drinking} onChange={setDrinking} />
@@ -575,6 +630,28 @@ export default function ProfileFormScreen({ mode = "setup", navigation }) {
       </TouchableOpacity>
 
       {mode === "edit" && (
+        <TouchableOpacity
+          style={styles.consentBox}
+          onPress={() => setLocationConsent((v) => !v)}
+          activeOpacity={0.8}
+        >
+          <Ionicons
+            name={locationConsent ? "checkbox" : "square-outline"}
+            size={20}
+            color={locationConsent ? COLORS.primary : COLORS.textLight}
+          />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.consentTitle}>[선택] 위치기반서비스 이용 동의</Text>
+            <Text style={styles.consentText}>
+              {locationConsent
+                ? "동의 중이에요. 거리 표시·거리 기반 추천에 쓰여요. 체크를 풀고 저장하면 저장된 위치가 바로 삭제돼요."
+                : "동의하지 않은 상태라 거리가 표시되지 않아요. 체크하고 저장하면 위치를 받아와요."}
+            </Text>
+          </View>
+        </TouchableOpacity>
+      )}
+
+      {mode === "edit" && (
         <View style={styles.legalCard}>
           <Text style={styles.legalCardTitle}>약관 및 정책</Text>
           {[
@@ -592,6 +669,16 @@ export default function ProfileFormScreen({ mode = "setup", navigation }) {
               <Ionicons name="chevron-forward" size={16} color={COLORS.textLight} />
             </TouchableOpacity>
           ))}
+          {BUSINESS_INFO.some((b) => b.value) && (
+            <View style={styles.bizBox}>
+              <Text style={styles.legalCardTitle}>사업자 정보</Text>
+              {BUSINESS_INFO.filter((b) => b.value).map((b) => (
+                <Text key={b.label} style={styles.bizText}>
+                  {b.label} : {b.value}
+                </Text>
+              ))}
+            </View>
+          )}
         </View>
       )}
 
@@ -753,6 +840,19 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: COLORS.border,
   },
+  consentBox: {
+    flexDirection: "row",
+    gap: 10,
+    alignItems: "flex-start",
+    backgroundColor: COLORS.surface,
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 10,
+  },
+  consentTitle: { fontFamily: FONTS.bold, fontSize: 13, color: COLORS.text, marginBottom: 3 },
+  consentText: { fontFamily: FONTS.regular, fontSize: 12, lineHeight: 18, color: COLORS.textLight },
+  bizBox: { marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: COLORS.border },
+  bizText: { fontFamily: FONTS.regular, fontSize: 12, lineHeight: 19, color: COLORS.textLight },
   legalRowText: { fontFamily: FONTS.regular, fontSize: 14, color: COLORS.text },
   logoutButtonText: { color: COLORS.textLight },
   deleteAccountButton: { alignItems: "center", marginTop: 14 },
